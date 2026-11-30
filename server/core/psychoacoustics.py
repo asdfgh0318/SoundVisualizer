@@ -28,6 +28,7 @@ the drone band, so this is an approximation, not an exact ISO 532-1 input.
 """
 
 import math
+from pathlib import Path
 
 import numpy as np
 from mosqito.sq_metrics import (
@@ -117,3 +118,12 @@ def compute_metrics(
         fluctuation_assumed_zero=True,
         absolute=absolute,
     )
+
+
+def compute_metrics_from_wav(audio_path: str, *, pa_per_full_scale: float | None) -> PsychoacousticMetrics:
+    """`compute_metrics` on a WAV file. Top-level so a process pool can run it: mosqito holds the
+    GIL for ~7 s per 2 s capture, and in a server thread that stalls every other request."""
+    from server.core.wav import read_wav_float32
+
+    sr, audio = read_wav_float32(Path(audio_path))
+    return compute_metrics(audio, sr, pa_per_full_scale=pa_per_full_scale)

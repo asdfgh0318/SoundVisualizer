@@ -9,6 +9,10 @@ split into separate sibling points so the user can still see them.
 
 import csv
 import math
+import multiprocessing
+import os
+import threading
+from concurrent.futures import Future, ProcessPoolExecutor
 from io import StringIO
 from typing import Annotated, Any
 
@@ -29,8 +33,7 @@ from server.core.calibration import (
     pascals_per_full_scale,
 )
 from server.core.fft import compute_fft
-from server.core.psychoacoustics import PsychoacousticMetrics
-from server.core.psychoacoustics import compute_metrics as compute_psychoacoustic_metrics
+from server.core.psychoacoustics import PsychoacousticMetrics, compute_metrics_from_wav
 from server.core.wav import read_wav_float32
 from server.store import calibration as cal_store
 from server.store import compat_tolerances as tolerances_store
@@ -419,6 +422,27 @@ def get_fft(
 # ----- Psychoacoustic metrics -------------------------------------------
 
 
+# mosqito is pure Python/numpy and holds the GIL for ~7 s per 2 s WAV. Run in the server's thread
+# pool, opening one uncomputed point (11 mics, each requested twice by React StrictMode in dev)
+# took ~160 s on one core and starved every other request, so the app looked crashed
+# (2026-11-30). A process pool uses the other cores and keeps the server responsive; requests
+# for a WAV that is already being computed wait on the same future instead of recomputing it.
+_psy_pool: ProcessPoolExecutor | None = None
+_psy_inflight: dict[tuple[str, bool], Future] = {}
+_psy_lock = threading.Lock()
+
+
+def _psy_executor() -> ProcessPoolExecutor:
+    global _psy_pool
+    if _psy_pool is None:
+        _psy_pool = ProcessPoolExecutor(
+            max_workers=max(1, (os.cpu_count() or 2) - 1),
+            # spawn, not fork: forking a multi-threaded server process can deadlock the child.
+            mp_context=multiprocessing.get_context("spawn"),
+        )
+    return _psy_pool
+
+
 @router.get(
     "/measurements/{meas_id}/psychoacoustics",
     response_model=PsychoacousticMetrics,
@@ -426,7 +450,7 @@ def get_fft(
 def get_psychoacoustics(slug: str, meas_id: str) -> PsychoacousticMetrics:
     """SQM + PA for one acoustic measurement.
 
-    First request crunches the audio through mosqito (~1 s per WAV); the result
+    First request crunches the audio through mosqito (~7 s CPU per 2 s WAV, in the process pool); the result
     is cached in `psychoacoustics.json` next to the audio so subsequent
     requests return instantly.
     """
@@ -453,7 +477,19 @@ def get_psychoacoustics(slug: str, meas_id: str) -> PsychoacousticMetrics:
     audio_path = meas_path / "audio.wav"
     if not audio_path.exists():
         raise HTTPException(404, "audio.wav missing")
-    sr, audio = read_wav_float32(audio_path)
-    metrics = compute_psychoacoustic_metrics(audio, sr, pa_per_full_scale=pa_scalar)
-    psy_store.save(meas_path, metrics)
+    flight = (str(meas_path), pa_scalar is not None)
+    with _psy_lock:
+        fut = _psy_inflight.get(flight)
+        owner = fut is None
+        if owner:
+            fut = _psy_executor().submit(compute_metrics_from_wav, str(audio_path), pa_per_full_scale=pa_scalar)
+            _psy_inflight[flight] = fut
+    try:
+        metrics = fut.result()
+        if owner:
+            psy_store.save(meas_path, metrics)
+    finally:
+        if owner:
+            with _psy_lock:
+                _psy_inflight.pop(flight, None)
     return metrics

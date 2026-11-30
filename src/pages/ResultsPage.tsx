@@ -45,7 +45,11 @@ export function ResultsPage() {
 }
 
 function ResultsBody({ keySlug, tab }: { keySlug: string; tab: Tab }) {
-  const [points, setPoints] = useState<MergedPWMPoint[] | null>(null);
+  // Points are stored with the base they belong to. On a base change the component renders once
+  // with the new keySlug before the effect below clears the list; without the slug check the tabs
+  // got the previous base's captures under the new slug and fired a batch of 404s.
+  const [loaded, setLoaded] = useState<{ slug: string; points: MergedPWMPoint[] } | null>(null);
+  const points = loaded?.slug === keySlug ? loaded.points : null;
   const [error, setError] = useState<Error | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drilldownTStart, setDrilldownTStart] = useState<string | null>(null);
@@ -54,14 +58,13 @@ function ResultsBody({ keySlug, tab }: { keySlug: string; tab: Tab }) {
 
   useEffect(() => {
     let cancelled = false;
-    setPoints(null);
     setError(null);
     setSelectedId(null);
     setDrilldownTStart(null);
     api.listPWMPoints(keySlug).then(
       (p) => {
         if (cancelled) return;
-        setPoints(p);
+        setLoaded({ slug: keySlug, points: p });
         if (p.length > 0) setSelectedId(p[0].id);
       },
       (e: Error | ApiError) => !cancelled && setError(e),
