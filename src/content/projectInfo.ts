@@ -9,7 +9,7 @@ export const PROJECT = {
   /** One line per paragraph. */
   description: [
     'SoundVisualizer measures how loud a propeller is in every direction. Up to eleven miniDSP UMIK-2 microphones sit on a vertical arc around the test article while a Tyto Robotics 1585 thrust stand drives the motor through a programmed ESC-signal ramp and records thrust, torque, current, voltage and RPM.',
-    'Every ramp step yields one acoustic measurement per microphone plus a performance record. The Results page turns them into per-microphone spectra, a sound-pressure-level polar over elevation, blade-passage tone levels separated from the tone-notched broadband, X/Y scatter of any two quantities, and psychoacoustic metrics (loudness, sharpness, roughness).',
+    'Every ramp step yields one acoustic measurement per microphone plus a performance record. The Results page turns them into per-microphone spectra, a sound-pressure-level polar over elevation (mixed band), X/Y scatter of any two quantities, and psychoacoustic metrics (loudness, sharpness, roughness).',
   ],
   audience: [
     'Researchers characterising propeller, duct and shroud noise on a static rig.',
@@ -19,7 +19,7 @@ export const PROJECT = {
   workflow: [
     { step: 'Setup', text: 'Assign each USB microphone to a serial and an elevation, upload its calibration file, and set the safety cutoffs on the stand.' },
     { step: 'Capture', text: 'Name the test article (motor, propeller, shroud, notes), edit the ESC-signal ramp, confirm the safety prompt, and let the stand and the microphones record every step.' },
-    { step: 'Results', text: 'Pick a base, pick a ramp point, and read spectra, the elevation polar, tone and broadband levels, scatter plots and psychoacoustics. Overlay other bases to compare.' },
+    { step: 'Results', text: 'Pick a base, pick a ramp point, and read spectra, the elevation polar, scatter plots and psychoacoustics. Overlay other bases to compare.' },
   ],
 };
 
