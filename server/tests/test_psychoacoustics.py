@@ -226,3 +226,42 @@ def test_endpoint_applies_calibration_when_present(client):
     assert a["absolute"] is True
     assert b["absolute"] is False
     assert a["loudness_sone"] > b["loudness_sone"]
+
+
+def test_band_limit_removes_tone_below_the_band():
+    from server.core.psychoacoustics import band_limit
+
+    low = _sine(0.3, freq_hz=150.0)
+    high = _sine(0.3, freq_hz=2000.0)
+    rms = lambda x: float(np.sqrt(np.mean(x[4800:-4800].astype(np.float64) ** 2)))  # noqa: E731
+    assert rms(band_limit(low, 48000, 500.0, 24000.0)) < 0.01 * rms(low)
+    assert abs(rms(band_limit(high, 48000, 500.0, 24000.0)) / rms(high) - 1) < 0.01
+    # 24 kHz at 48 kHz sampling is Nyquist: no low-pass, and no band at all is a no-op.
+    assert band_limit(high, 48000, None, None) is high
+
+
+def test_endpoint_band_is_cached_separately_and_drops_low_tone(client):
+    k = Key(motor="m", propeller="p", shroud="s", notes="n")
+    keys_store.create_key(k)
+    audio = _sine(0.1, freq_hz=150.0) + _sine(0.02, freq_hz=2000.0)
+    saved = _make_acoustic(k.slug, audio)
+    mdir = measurement_dir(k.slug, saved.id)
+    url = f"/keys/{k.slug}/measurements/{saved.id}/psychoacoustics"
+
+    full = client.get(url).json()
+    band = client.get(url, params={"low_hz": 500, "high_hz": 24000}).json()
+    assert psy_store.cache_path(mdir).exists()
+    assert psy_store.cache_path(mdir, (500.0, 24000.0)).name == "psychoacoustics_500-24000Hz.json"
+    assert psy_store.cache_path(mdir, (500.0, 24000.0)).exists()
+    # The 150 Hz tone carries most of the loudness; removing it must lower loudness.
+    assert band["loudness_sone"] < full["loudness_sone"]
+    # Served from the band cache the second time, unchanged.
+    assert client.get(url, params={"low_hz": 500, "high_hz": 24000}).json() == band
+
+
+def test_endpoint_rejects_inverted_band(client):
+    k = Key(motor="m", propeller="p", shroud="s", notes="n")
+    keys_store.create_key(k)
+    saved = _make_acoustic(k.slug, _sine(0.1))
+    r = client.get(f"/keys/{k.slug}/measurements/{saved.id}/psychoacoustics", params={"low_hz": 2000, "high_hz": 500})
+    assert r.status_code == 422

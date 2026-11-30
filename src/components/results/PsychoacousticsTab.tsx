@@ -1,11 +1,25 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { AcousticInPoint, MergedPWMPoint, PsychoacousticMetrics } from '../../api/types';
+import type { CompareSeriesApi } from './compareSeries';
+import { PaAcrossSeries } from './PaAcrossSeries';
 
 interface Props {
   keySlug: string;
   point: MergedPWMPoint;
+  compare: CompareSeriesApi;
 }
+
+type Mode = 'per-mic' | 'pa-series';
+const MODE_STORE = 'soundvis-psy-mode';
+
+const readMode = (): Mode => {
+  try {
+    return localStorage.getItem(MODE_STORE) === 'pa-series' ? 'pa-series' : 'per-mic';
+  } catch {
+    return 'per-mic';
+  }
+};
 
 interface Row {
   mic: AcousticInPoint;
@@ -13,7 +27,38 @@ interface Row {
   error: string | null;
 }
 
-export function PsychoacousticsTab({ keySlug, point }: Props) {
+export function PsychoacousticsTab({ keySlug, point, compare }: Props) {
+  const [mode, setMode] = useState<Mode>(readMode);
+  const choose = (m: Mode) => {
+    setMode(m);
+    try { localStorage.setItem(MODE_STORE, m); } catch { /* private window: not remembered */ }
+  };
+  const modes: { key: Mode; label: string }[] = [
+    { key: 'per-mic', label: 'All metrics, this point' },
+    { key: 'pa-series', label: 'PA by mic across series' },
+  ];
+  return (
+    <div className="space-y-4">
+      <div className="flex bg-gray-800 border border-gray-700 rounded-md overflow-hidden w-fit text-xs">
+        {modes.map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => choose(m.key)}
+            className={`px-3 py-1.5 font-medium transition-colors ${
+              mode === m.key ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-700'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'pa-series' ? <PaAcrossSeries compare={compare} /> : <PerMicTable keySlug={keySlug} point={point} />}
+    </div>
+  );
+}
+
+function PerMicTable({ keySlug, point }: { keySlug: string; point: MergedPWMPoint }) {
   const [rows, setRows] = useState<Row[]>(() =>
     point.acoustic.map((m) => ({ mic: m, metrics: null, error: null })),
   );

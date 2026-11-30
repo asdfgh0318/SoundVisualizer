@@ -9,7 +9,7 @@ export const PROJECT = {
   /** One line per paragraph. */
   description: [
     'SoundVisualizer measures how loud a propeller is in every direction. Up to eleven miniDSP UMIK-2 microphones sit on a vertical arc around the test article while a Tyto Robotics 1585 thrust stand drives the motor through a programmed ESC-signal ramp and records thrust, torque, current, voltage and RPM.',
-    'Every ramp step yields one acoustic measurement per microphone plus a performance record. The Results page turns them into per-microphone spectra, a sound-pressure-level polar over elevation (mixed band), X/Y scatter of any two quantities, and psychoacoustic metrics (loudness, sharpness, roughness).',
+    'Every ramp step yields one acoustic measurement per microphone plus a performance record. The Results page turns them into per-microphone spectra, a sound-pressure-level polar over elevation (mixed band), X/Y scatter of any two quantities, and psychoacoustic metrics (loudness, sharpness, roughness), including Psychoacoustic Annoyance per microphone compared across series in a chosen band.',
   ],
   audience: [
     'Researchers characterising propeller, duct and shroud noise on a static rig.',

@@ -147,7 +147,7 @@ function ResultsBody({ keySlug, tab }: { keySlug: string; tab: Tab }) {
             onSelectId={(id) => { setSelectedId(id); setDrilldownTStart(null); }}
           />
         )}
-        {tab === 'psy' && <PsychoacousticsTab keySlug={keySlug} point={effectivePoint} />}
+        {tab === 'psy' && <PsychoacousticsTab keySlug={keySlug} point={effectivePoint} compare={compare} />}
       </div>
     </div>
   );

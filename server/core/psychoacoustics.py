@@ -120,10 +120,44 @@ def compute_metrics(
     )
 
 
-def compute_metrics_from_wav(audio_path: str, *, pa_per_full_scale: float | None) -> PsychoacousticMetrics:
-    """`compute_metrics` on a WAV file. Top-level so a process pool can run it: mosqito holds the
-    GIL for ~7 s per 2 s capture, and in a server thread that stalls every other request."""
+def band_limit(audio: np.ndarray, sample_rate: int, low_hz: float | None, high_hz: float | None) -> np.ndarray:
+    """Zero-phase 8th-order Butterworth band-limit of a time signal before the metrics see it.
+
+    A high-pass at `low_hz` removes the blade-passage tones and the room below the chamber's
+    rated range (500 Hz); `high_hz` at or above 0.99 x Nyquist is no filter at all (24 kHz at
+    48 kHz sampling). Loudness, sharpness and roughness are then those of the band-limited
+    sound, not of the full signal with a band picked out afterwards.
+    """
+    from scipy.signal import butter, sosfiltfilt
+
+    nyq = sample_rate / 2
+    hp = low_hz is not None and low_hz > 0
+    lp = high_hz is not None and high_hz < 0.99 * nyq
+    if hp and lp:
+        sos = butter(8, [low_hz, high_hz], btype="bandpass", fs=sample_rate, output="sos")
+    elif hp:
+        sos = butter(8, low_hz, btype="highpass", fs=sample_rate, output="sos")
+    elif lp:
+        sos = butter(8, high_hz, btype="lowpass", fs=sample_rate, output="sos")
+    else:
+        return audio
+    x = audio[:, 0] if audio.ndim > 1 else audio
+    return sosfiltfilt(sos, x.astype(np.float64)).astype(audio.dtype)
+
+
+def compute_metrics_from_wav(
+    audio_path: str,
+    *,
+    pa_per_full_scale: float | None,
+    low_hz: float | None = None,
+    high_hz: float | None = None,
+) -> PsychoacousticMetrics:
+    """`compute_metrics` on a WAV file, optionally band-limited first. Top-level so a process pool
+    can run it: mosqito holds the GIL for ~7 s per 2 s capture, and in a server thread that stalls
+    every other request."""
     from server.core.wav import read_wav_float32
 
     sr, audio = read_wav_float32(Path(audio_path))
+    if low_hz is not None or high_hz is not None:
+        audio = band_limit(audio, sr, low_hz, high_hz)
     return compute_metrics(audio, sr, pa_per_full_scale=pa_per_full_scale)

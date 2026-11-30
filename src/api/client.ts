@@ -113,9 +113,11 @@ export const api = {
     request<PerformanceSummary>(
       `/keys/${encodeURIComponent(slug)}/measurements/${encodeURIComponent(measId)}/performance_summary`,
     ),
-  getPsychoacoustics: (slug: string, measId: string) =>
+  /** `band` band-limits the audio on the server before the metrics are computed (cached per band). */
+  getPsychoacoustics: (slug: string, measId: string, band?: { low_hz: number; high_hz: number }) =>
     request<PsychoacousticMetrics>(
-      `/keys/${encodeURIComponent(slug)}/measurements/${encodeURIComponent(measId)}/psychoacoustics`,
+      `/keys/${encodeURIComponent(slug)}/measurements/${encodeURIComponent(measId)}/psychoacoustics` +
+        (band ? `?low_hz=${band.low_hz}&high_hz=${band.high_hz}` : ''),
     ),
 
   listResearchTreeNodes: () => request<ResearchTreeNodesResponse>('/research-tree/nodes'),

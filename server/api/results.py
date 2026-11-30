@@ -428,7 +428,7 @@ def get_fft(
 # (2026-11-30). A process pool uses the other cores and keeps the server responsive; requests
 # for a WAV that is already being computed wait on the same future instead of recomputing it.
 _psy_pool: ProcessPoolExecutor | None = None
-_psy_inflight: dict[tuple[str, bool], Future] = {}
+_psy_inflight: dict[tuple[str, bool, tuple[float | None, float | None]], Future] = {}
 _psy_lock = threading.Lock()
 
 
@@ -447,8 +447,16 @@ def _psy_executor() -> ProcessPoolExecutor:
     "/measurements/{meas_id}/psychoacoustics",
     response_model=PsychoacousticMetrics,
 )
-def get_psychoacoustics(slug: str, meas_id: str) -> PsychoacousticMetrics:
-    """SQM + PA for one acoustic measurement.
+def get_psychoacoustics(
+    slug: str,
+    meas_id: str,
+    low_hz: Annotated[float | None, Query(ge=0)] = None,
+    high_hz: Annotated[float | None, Query(gt=0)] = None,
+) -> PsychoacousticMetrics:
+    """SQM + PA for one acoustic measurement, optionally on the band-limited signal.
+
+    `low_hz` / `high_hz` band-limit the audio (8th-order zero-phase Butterworth) before mosqito
+    sees it; each band is cached in its own file. Without them the full signal is used.
 
     First request crunches the audio through mosqito (~7 s CPU per 2 s WAV, in the process pool); the result
     is cached in `psychoacoustics.json` next to the audio so subsequent
@@ -467,8 +475,12 @@ def get_psychoacoustics(slug: str, meas_id: str) -> PsychoacousticMetrics:
         if cal is not None:
             pa_scalar = pascals_per_full_scale(cal)
 
+    if low_hz is not None and high_hz is not None and high_hz <= low_hz:
+        raise HTTPException(422, "high_hz must be above low_hz")
+    band = (low_hz, high_hz)
+
     meas_path = measurement_dir(slug, meas_id)
-    cached = psy_store.load(meas_path)
+    cached = psy_store.load(meas_path, band)
     # A cal file uploaded after the capture flips the scale — don't keep serving
     # the relative numbers cached before it existed.
     if cached is not None and cached.absolute == (pa_scalar is not None):
@@ -477,17 +489,19 @@ def get_psychoacoustics(slug: str, meas_id: str) -> PsychoacousticMetrics:
     audio_path = meas_path / "audio.wav"
     if not audio_path.exists():
         raise HTTPException(404, "audio.wav missing")
-    flight = (str(meas_path), pa_scalar is not None)
+    flight = (str(meas_path), pa_scalar is not None, band)
     with _psy_lock:
         fut = _psy_inflight.get(flight)
         owner = fut is None
         if owner:
-            fut = _psy_executor().submit(compute_metrics_from_wav, str(audio_path), pa_per_full_scale=pa_scalar)
+            fut = _psy_executor().submit(
+                compute_metrics_from_wav, str(audio_path), pa_per_full_scale=pa_scalar, low_hz=low_hz, high_hz=high_hz
+            )
             _psy_inflight[flight] = fut
     try:
         metrics = fut.result()
         if owner:
-            psy_store.save(meas_path, metrics)
+            psy_store.save(meas_path, metrics, band)
     finally:
         if owner:
             with _psy_lock:

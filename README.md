@@ -33,6 +33,7 @@ Browser and server are decoupled. The server owns the hardware and the data on d
 | **Results — Polar** | Polar SPL-vs-elevation plot. 180°/360° render toggle, radial-axis drag zoom with a Reset-view button (the orientation is pinned — see below), and a side-view **schematic of the mic arc** as configured in Setup (+90° up) beside the plot. **Top+bottom merge** combines sibling captures at the same PWM into a single full-sphere view. Right rail: freq-band selector (manual range + 1/3-octave + octave snap-to). The polar always plots the mixed band (everything between the band edges). The level-source selector (single BPF harmonic / tone-notched broadband) was removed from the UI on 2026-11-30; the backend still computes tone and broadband levels in the FFT response. **Compare-bases overlay**: shares the FFT tab's series selection — each series becomes its own directivity curve, overlaid and color-matched. |
 | **Results — Live** | Live broadband level from every configured mic at once over `WS /devices/audio/levels`, drawn on the same polar frame. Built for one job: put a uniform source at the rig and check the arc reads evenly — so the numbers it surfaces are the **spread** (max−min across mics) and which mic sits furthest from the rest, with an adjustable tolerance band and averaging time. Needs no stored base. The per-mic average is held in linear power, not dB, because averaging dB biases a fluctuating mic low and that bias is exactly what this tab measures. |
 | **Results — Custom** | Plotly port of Paweł's Bokeh viz: X/Y scatter with column pickers (PWM / thrust / torque / current / voltage / RPM / temp / SPL-in-band) where each measurement point is clickable. Clicking a point also re-points the FFT and Polar tabs to that PWM step. |
+| **Results — Psychoacoustics** | Two modes. **All metrics, this point:** per-mic loudness (sone), sharpness (acum), roughness (asper), fluctuation (0, see report) and Psychoacoustic Annoyance (PA) for the selected ESC-signal point, via MOSQITO. **PA by mic across series:** PA only, mics top (+90°) to bottom (−90°) as rows and one column per series (the same series picker as FFT/Polar), computed on the audio band-limited to a chosen band (default **500–24000 Hz**, 8th-order zero-phase Butterworth before MOSQITO) and averaged over each series' repeats (± half the repeat range), with per-row colouring (green = lowest PA) and mean rows over −90…+54° and over all mics. The mode is remembered per browser. Results are cached next to each WAV (`psychoacoustics.json`, band-limited ones as `psychoacoustics_<lo>-<hi>Hz.json`); first computation is ~7 s CPU per 2 s WAV, spread over a process pool. |
 
 ## Quick start — pick your path
 
@@ -122,7 +123,7 @@ The fake-capture flow is the same as Path A above.
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 npm install
-.venv/bin/pytest server/tests/    # 129 tests should pass
+.venv/bin/pytest server/tests/    # 132 tests should pass
 npm run build                      # type-check + bundle
 ```
 
@@ -225,7 +226,7 @@ Caveat: the timer runs every 15 min, so a capture from the last few minutes may 
 
 **Client:** React 19 · Vite 7 · TypeScript · Tailwind 4 · Zustand 5 · Plotly.js (`plotly.js-dist-min`).
 
-**Tests:** pytest (129 passing) covering FFT, calibration, trigger-sync alignment, cutoff watchdog, config loading, capture orchestrator with a fake stand, results endpoints, psychoacoustics. Lint via ruff.
+**Tests:** pytest (132 passing) covering FFT, calibration, trigger-sync alignment, cutoff watchdog, config loading, capture orchestrator with a fake stand, results endpoints, psychoacoustics. Lint via ruff.
 
 ## Acknowledgements
 

@@ -17,12 +17,22 @@ class _Envelope(BaseModel):
     metrics: PsychoacousticMetrics
 
 
-def cache_path(measurement_dir_path: Path) -> Path:
-    return measurement_dir_path / "psychoacoustics.json"
+Band = tuple[float | None, float | None]
 
 
-def load(measurement_dir_path: Path) -> PsychoacousticMetrics | None:
-    p = cache_path(measurement_dir_path)
+def cache_path(measurement_dir_path: Path, band: Band = (None, None)) -> Path:
+    """Full-band metrics live in `psychoacoustics.json`; a band-limited computation gets its own
+    file, e.g. `psychoacoustics_500-24000Hz.json` (an open edge is written as `0` / `nyq`)."""
+    lo, hi = band
+    if lo is None and hi is None:
+        return measurement_dir_path / "psychoacoustics.json"
+    lo_s = "0" if lo is None else f"{lo:g}"
+    hi_s = "nyq" if hi is None else f"{hi:g}"
+    return measurement_dir_path / f"psychoacoustics_{lo_s}-{hi_s}Hz.json"
+
+
+def load(measurement_dir_path: Path, band: Band = (None, None)) -> PsychoacousticMetrics | None:
+    p = cache_path(measurement_dir_path, band)
     if not p.exists():
         return None
     try:
@@ -34,7 +44,7 @@ def load(measurement_dir_path: Path) -> PsychoacousticMetrics | None:
     return env.metrics
 
 
-def save(measurement_dir_path: Path, metrics: PsychoacousticMetrics) -> None:
-    p = cache_path(measurement_dir_path)
+def save(measurement_dir_path: Path, metrics: PsychoacousticMetrics, band: Band = (None, None)) -> None:
+    p = cache_path(measurement_dir_path, band)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(_Envelope(version=CACHE_VERSION, metrics=metrics).model_dump_json(indent=2))
