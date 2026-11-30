@@ -4,7 +4,6 @@ import type { AcousticInPoint, FFTResponse } from '../../api/types';
 import { REPEATS_HELP } from '../../content/parameterHelp';
 import { InfoToggle } from '../ui/InfoToggle';
 import { type LevelSource, levelForSource } from './levelSource';
-import { LevelSourceSelector } from './LevelSourceSelector';
 import { type CompareSeries, type CompareSeriesApi, SeriesPicker } from './compareSeries';
 import {
   FREQ_MAX,
@@ -45,13 +44,15 @@ function micsByRepeat(s: CompareSeries): Map<number, AcousticInPoint[]> {
 
 const POLAR_DEFAULT_BAND: FreqBand = { low_hz: 500, high_hz: FREQ_MAX };
 
+// Level source selector removed 2026-11-30 (Adam): the polar always uses the mixed band.
+const source: LevelSource = { kind: 'band' };
+
 export function PolarTab({ compare, onArcLevels }: Props) {
   const { series, keys, labelForKey, addSeries, removeSeries } = compare;
   const [ffts, setFfts] = useState<Record<string, FFTResponse>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [band, setBand] = useState<FreqBand>(POLAR_DEFAULT_BAND);
-  const [source, setSource] = useState<LevelSource>({ kind: 'band' });
   const [rangeMode, setRangeMode] = useState<180 | 360>(180);
   const [showRepeats, setShowRepeats] = useState(false);
 
@@ -144,7 +145,7 @@ export function PolarTab({ compare, onArcLevels }: Props) {
         .sort((a, b) => b.elevation_deg - a.elevation_deg);
       return [{ label: `${s.label} · mean of ${byRepeat.size} repeats`, color: s.color, points }];
     });
-  }, [series, repeatsBySeries, showRepeats, ffts, band, source]);
+  }, [series, repeatsBySeries, showRepeats, ffts, band]);
 
   const arcLevelBySeries = useMemo(() => {
     const out: Record<string, number> = {};
@@ -165,7 +166,7 @@ export function PolarTab({ compare, onArcLevels }: Props) {
       out[s.id] = 10 * Math.log10(perMic.reduce((acc, l) => acc + 10 ** (l / 10), 0) / perMic.length);
     }
     return out;
-  }, [series, repeatsBySeries, ffts, band, source]);
+  }, [series, repeatsBySeries, ffts, band]);
 
   const allAbsolute =
     allAcoustic.length > 0 && allAcoustic.every((a) => ffts[a.id]?.absolute_spl);
@@ -197,7 +198,6 @@ export function PolarTab({ compare, onArcLevels }: Props) {
       />
 
       <FrequencyBandSelector band={band} onChange={setBand} />
-      <LevelSourceSelector source={source} onChange={setSource} ffts={Object.values(ffts)} />
 
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="text-xs text-gray-400">

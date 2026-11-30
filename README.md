@@ -1,4 +1,4 @@
-# SoundVisualizer
+ (the polar always plots the mixed band; the level-source selector — BPF harmonic / tones-notched broadband — was removed 2026-11-30, the backend still computes both).# SoundVisualizer
 
 Drone-propeller noise directivity measurement tool. Drives a Tyto Robotics 1585 thrust stand through a PWM ramp while recording audio from 6 miniDSP UMIK-2 microphones arranged on a vertical arc, then renders per-mic FFTs, elevation-polar SPL plots, and linked X/Y scatter views of derived quantities (SPL vs thrust, etc.).
 
